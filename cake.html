@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Birthday Surprise 🎂</title>
+
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: black;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+</head>
+<body>
+
+<audio id="music" src="music.mp3" loop></audio>
+<canvas id="cakeCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("cakeCanvas");
+const ctx = canvas.getContext("2d");
+const music = document.getElementById("music");
+
+/* ===== FULL SCREEN CANVAS ===== */
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener("resize", resizeCanvas);
+
+/* ===== TAP TO PLAY MUSIC (MOBILE FIX) ===== */
+document.body.addEventListener("click", () => {
+  if (music.paused) music.play();
+});
+
+/* ===== LOAD IMAGE ===== */
+const bgImage = new Image();
+bgImage.src = "background.jpg";
+
+/* ===== CAKE SETTINGS (RESPONSIVE) ===== */
+const cake = {
+  x: () => canvas.width / 2,
+  y: () => canvas.height * 0.55, // move up/down
+  width: () => canvas.width * 0.6,
+  scale: 1,
+  dir: 0.002
+};
+
+const layers = [
+  { h: 80, c1: "#FFB6C1", c2: "#FF69B4" },
+  { h: 60, c1: "#FF69B4", c2: "#FF1493" },
+  { h: 50, c1: "#FF85C1", c2: "#C71585" },
+  { h: 40, c1: "#FFB6C1", c2: "#FF69B4" }
+];
+
+const candleOffsets = [-80, -40, 0, 40, 80];
+
+/* ===== HEARTS ===== */
+let hearts = Array.from({ length: 50 }, () => ({
+  x: Math.random() * canvas.width,
+  y: canvas.height + Math.random() * canvas.height,
+  size: Math.random() * 10 + 6,
+  speed: Math.random() * 0.7 + 0.4
+}));
+
+/* ===== CONFETTI ===== */
+let confetti = Array.from({ length: 150 }, () => ({
+  x: Math.random() * canvas.width,
+  y: Math.random() * canvas.height,
+  r: Math.random() * 6 + 2,
+  d: Math.random() * 3 + 1,
+  color: `hsl(${Math.random() * 360},100%,60%)`
+}));
+
+/* ===== BACKGROUND (CENTER + BLUR) ===== */
+function drawBackground() {
+  const imgRatio = bgImage.width / bgImage.height;
+  const canvasRatio = canvas.width / canvas.height;
+
+  let w, h, x = 0, y = 0;
+
+  if (imgRatio > canvasRatio) {
+    h = canvas.height;
+    w = h * imgRatio;
+    x = (canvas.width - w) / 2;
+  } else {
+    w = canvas.width;
+    h = w / imgRatio;
+    y = (canvas.height - h) / 2;
+  }
+
+  ctx.filter = "blur(7px)";
+  ctx.globalAlpha = 0.85;
+  ctx.drawImage(bgImage, x, y, w, h);
+  ctx.filter = "none";
+  ctx.globalAlpha = 1;
+}
+
+/* ===== VIGNETTE ===== */
+function vignette() {
+  const g = ctx.createRadialGradient(
+    canvas.width / 2, canvas.height / 2, canvas.width * 0.2,
+    canvas.width / 2, canvas.height / 2, canvas.width * 0.8
+  );
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(0,0,0,0.65)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+/* ===== HEART DRAW ===== */
+function drawHeart(x, y, s) {
+  ctx.fillStyle = "#ff4d6d";
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.bezierCurveTo(x - s, y - s, x - s * 1.4, y + s / 3, x, y + s);
+  ctx.bezierCurveTo(x + s * 1.4, y + s / 3, x + s, y - s, x, y);
+  ctx.fill();
+}
+
+/* ===== CONFETTI ===== */
+function drawConfetti() {
+  confetti.forEach(c => {
+    ctx.fillStyle = c.color;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fill();
+    c.y += c.d;
+    if (c.y > canvas.height) {
+      c.y = -10;
+      c.x = Math.random() * canvas.width;
+    }
+  });
+}
+
+/* ===== CAKE ===== */
+function drawLayer(layer, off) {
+  const cx = cake.x();
+  const cy = cake.y();
+  const cw = cake.width();
+
+  const g = ctx.createLinearGradient(cx - cw / 2, cy - off - layer.h, cx + cw / 2, cy - off);
+  g.addColorStop(0, layer.c1);
+  g.addColorStop(1, layer.c2);
+
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(cx - cw / 2, cy - off);
+  ctx.quadraticCurveTo(cx, cy - off - 30, cx + cw / 2, cy - off);
+  ctx.lineTo(cx + cw / 2, cy - off + layer.h);
+  ctx.quadraticCurveTo(cx, cy - off + layer.h - 30, cx - cw / 2, cy - off + layer.h);
+  ctx.fill();
+}
+
+/* ===== CANDLES + FIRE 🔥 ===== */
+function drawCandles() {
+  const cx = cake.x();
+  const cy = cake.y();
+  const top = layers.reduce((a, l) => a + l.h, 0);
+  const baseY = cy - top;
+
+  candleOffsets.forEach(o => {
+    const scale = cake.width() / 400;
+    const x = cx + o * scale;
+
+    ctx.fillStyle = "#FFD700";
+    ctx.fillRect(x, baseY - 70 * scale, 14 * scale, 70 * scale);
+
+    const flicker = Math.sin(Date.now() / 120 + o) * 4;
+    ctx.beginPath();
+    ctx.ellipse(
+      x + 7 * scale,
+      baseY - 85 * scale - flicker,
+      5 * scale,
+      12 * scale,
+      0, 0, Math.PI * 2
+    );
+
+    const flame = ctx.createRadialGradient(
+      x + 7 * scale, baseY - 85 * scale, 2,
+      x + 7 * scale, baseY - 85 * scale, 12 * scale
+    );
+    flame.addColorStop(0, "#FFFF66");
+    flame.addColorStop(0.5, "#FFA500");
+    flame.addColorStop(1, "rgba(255,69,0,0)");
+
+    ctx.fillStyle = flame;
+    ctx.fill();
+  });
+}
+
+/* ===== TEXT ===== */
+function drawText() {
+  ctx.fillStyle = "white";
+  ctx.font = `bold ${canvas.width * 0.05}px Arial`;
+  ctx.textAlign = "center";
+  ctx.fillText("HAPPY BIRTHDAY MAHNOOR 💖", canvas.width / 2, canvas.height * 0.95);
+}
+
+/* ===== LOOP ===== */
+function animate() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  drawBackground();
+  vignette();
+  drawConfetti();
+
+  hearts.forEach(h => {
+    drawHeart(h.x, h.y, h.size);
+    h.y -= h.speed;
+    if (h.y < -20) h.y = canvas.height + 20;
+  });
+
+  ctx.save();
+  ctx.translate(cake.x(), cake.y());
+  ctx.scale(cake.scale, cake.scale);
+  ctx.translate(-cake.x(), -cake.y());
+
+  let off = 0;
+  for (let i = layers.length - 1; i >= 0; i--) {
+    drawLayer(layers[i], off);
+    off += layers[i].h;
+  }
+
+  drawCandles();
+  ctx.restore();
+
+  drawText();
+
+  cake.scale += cake.dir;
+  if (cake.scale > 1.05 || cake.scale < 0.95) cake.dir *= -1;
+
+  requestAnimationFrame(animate);
+}
+
+bgImage.onload = animate;
+</script>
+
+</body>
+</html>
